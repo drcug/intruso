@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Caccia all'Intruso - Fun Edition v4</title>
+    
+    <!-- TAILWIND CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- GSAP ANIMATIONS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    
+    <!-- CONFETTI -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <!-- FONT (Rounded & Cute) -->
+    <link href="https://fonts.googleapis.com/css2?family=Varela+Round&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Varela Round', sans-serif;
+            background: linear-gradient(-45deg, #e0f2fe, #f0fdf4, #fff7ed, #fdf4ff);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Forme personalizzate */
+        .shape-circle { border-radius: 50%; }
+        .shape-square { border-radius: 12px; } 
+        .shape-triangle { clip-path: polygon(50% 0%, 0% 100%, 100% 100%); padding-bottom: 5px; } 
+        .shape-diamond { transform: rotate(45deg); border-radius: 8px; }
+        .shape-pentagon { clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%); }
+        
+        /* Grid Container Styles */
+        .time-grid {
+            display: grid;
+            gap: 8px;
+            background: rgba(255,255,255,0.6);
+            padding: 10px;
+            border-radius: 1.5rem;
+            border: 2px solid rgba(255,255,255,0.8);
+            box-shadow: 0 8px 32px rgba(31, 38, 135, 0.07);
+        }
+
+        .creature-cell {
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1rem;
+            background-color: #f1f5f9;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+            z-index: 1; 
+        }
+
+        /* Stato selezionato */
+        .creature-cell.selected {
+            background-color: #bae6fd;
+            box-shadow: 0 0 0 4px #38bdf8;
+            z-index: 10;
+            transform: scale(1.1) !important;
+        }
+        
+        /* Stato disabilitato (per gli aiuti) */
+        .creature-cell.dimmed {
+            opacity: 0.2;
+            pointer-events: none;
+            filter: grayscale(100%);
+        }
+
+        .creature-content {
+            width: 70%;
+            height: 70%;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            pointer-events: none;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        /* Creature Eyes (Cuteness Factor) */
+        .eyes {
+            display: flex;
+            gap: 4px;
+            pointer-events: none;
+        }
+        .eye {
+            width: 6px;
+            height: 8px;
+            background: rgba(0,0,0,0.7);
+            border-radius: 50%;
+            animation: blink 4s infinite;
+        }
+        @keyframes blink {
+            0%, 48%, 52%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(0.1); }
+        }
+
+        /* Modal Overlay */
+        #explanation-modal { backdrop-filter: blur(8px); }
+
+        /* Mascot Styles */
+        #mascot-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 100;
+            cursor: pointer;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+            transition: transform 0.1s;
+        }
+        #mascot-container:active { transform: scale(0.95); }
+        
+        .mascot-body {
+            width: 80px;
+            height: 70px;
+            background: #facc15; /* yellow-400 */
+            border-radius: 40% 40% 45% 45%;
+            position: relative;
+            animation: breathe 3s ease-in-out infinite;
+            border: 3px solid #fff;
+        }
+        .mascot-eyes {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            padding-top: 20px;
+        }
+        .mascot-eye {
+            width: 12px;
+            height: 12px;
+            background: #1e293b;
+            border-radius: 50%;
+            position: relative;
+        }
+        .mascot-pupil {
+            width: 4px;
+            height: 4px;
+            background: white;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+        }
+        .mascot-mouth {
+            width: 20px;
+            height: 10px;
+            border-bottom: 3px solid #1e293b;
+            border-radius: 50%;
+            margin: 5px auto 0;
+        }
+        .speech-bubble {
+            position: absolute;
+            bottom: 85px;
+            right: 0;
+            background: white;
+            padding: 10px 15px;
+            border-radius: 15px 15px 0 15px;
+            font-size: 0.85rem;
+            color: #334155;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            width: 200px;
+            display: none;
+            opacity: 0;
+            transform: translateY(10px);
+        }
+
+        @keyframes breathe {
+            0%, 100% { transform: scale(1); border-radius: 40% 40% 45% 45%; }
+            50% { transform: scale(1.05, 0.95); border-radius: 45% 45% 40% 40%; }
+        }
+
+    </style>
+</head>
+<body class="text-slate-700 min-h-screen flex flex-col items-center pb-24">
+
+    <!-- HEADER & DIFFICULTY -->
+    <header class="w-full max-w-2xl px-4 py-4 flex flex-col gap-3 items-center sticky top-0 z-40 bg-white/80 backdrop-blur-md rounded-b-3xl shadow-sm">
+        <div class="flex justify-between w-full items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-sky-600 tracking-tight" style="text-shadow: 1px 1px 0 #fff;">Caccia all'Intruso</h1>
+            </div>
+            <button onclick="Game.resetGame()" class="text-sm bg-slate-100 text-slate-500 hover:text-sky-600 px-4 py-2 rounded-full hover:bg-sky-50 transition font-bold shadow-sm">
+                ↺ Reset
+            </button>
+        </div>
+        
+        <!-- Difficulty Selector -->
+        <div class="flex bg-slate-100 p-1 rounded-xl w-full max-w-sm">
+            <button onclick="Game.setDifficulty('EASY')" id="btn-easy" class="flex-1 py-1.5 text-sm rounded-lg font-bold transition-all bg-white text-sky-600 shadow-sm transform scale-105">Facile</button>
+            <button onclick="Game.setDifficulty('MEDIUM')" id="btn-medium" class="flex-1 py-1.5 text-sm rounded-lg font-bold transition-all text-slate-500">Medio</button>
+            <button onclick="Game.setDifficulty('HARD')" id="btn-hard" class="flex-1 py-1.5 text-sm rounded-lg font-bold transition-all text-slate-500">Difficile</button>
+        </div>
+    </header>
+
+    <!-- MAIN GAME AREA -->
+    <main class="w-full max-w-5xl flex-grow flex flex-col items-center mt-2 px-2">
+        
+        <div class="text-center mb-2 mt-2 px-4">
+            <p class="text-slate-500 text-sm">
+                Livello <span id="level-counter" class="font-bold text-sky-500">1</span>
+            </p>
+        </div>
+
+        <!-- TIMELINE CONTAINER -->
+        <div id="timeline-container" class="grid grid-cols-2 md:grid-cols-4 gap-4 w-full mb-6 select-none max-w-6xl p-2">
+            <!-- Grids generated via JS -->
+        </div>
+
+    </main>
+    
+    <!-- CONTROLS (Floating) -->
+    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50">
+        <button id="btn-confirm" 
+            onclick="Game.checkSolution()" 
+            class="pointer-events-auto scale-0 transition-transform duration-300 bg-sky-500 hover:bg-sky-400 text-white font-bold text-lg px-8 py-3 rounded-full shadow-xl shadow-sky-500/40 btn-bounce flex items-center gap-2 border-4 border-white">
+            <span>Trovato!</span>
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- MASCOT "LUMINO" -->
+    <div id="mascot-container" onclick="Mascot.giveHint()">
+        <div class="speech-bubble" id="mascot-bubble">Ciao! Sono Lumino. Toccare me per un aiutino!</div>
+        <div class="mascot-body">
+            <div class="mascot-eyes">
+                <div class="mascot-eye"><div class="mascot-pupil"></div></div>
+                <div class="mascot-eye"><div class="mascot-pupil"></div></div>
+            </div>
+            <div class="mascot-mouth"></div>
+        </div>
+    </div>
+
+    <!-- EXPLANATION MODAL -->
+    <div id="explanation-modal" class="fixed inset-0 bg-sky-900/40 hidden z-[60] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 transform transition-all scale-90 opacity-0 relative overflow-hidden" id="modal-content">
+            <!-- Decorative circle -->
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-yellow-100 rounded-full opacity-50"></div>
+            
+            <div id="modal-icon" class="w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 shadow-sm relative z-10 border-4 border-white">
+                <!-- Icon via JS -->
+            </div>
+            
+            <h2 id="modal-title" class="text-3xl font-bold text-center mb-2 text-slate-800">Risultato</h2>
+            
+            <div id="modal-body" class="text-slate-600 text-center mb-6 text-sm leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                <!-- Spiegazione via JS -->
+            </div>
+            
+            <button onclick="Game.nextLevel()" class="w-full bg-sky-500 hover:bg-sky-400 text-white font-bold py-3.5 px-4 rounded-xl transition shadow-lg shadow-sky-500/20 text-lg">
+                Prossimo Livello →
+            </button>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // --- AUDIO ENGINE (Simple & Sweet) ---
+        const AudioEngine = {
+            ctx: null,
+            init: function() {
+                if(!this.ctx) {
+                    window.AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if(this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playTone: function(freq, type, duration, vol=0.1) {
+                if (!this.ctx) this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            },
+            playPop: () => AudioEngine.playTone(600 + Math.random()*200, 'sine', 0.1, 0.05),
+            playHint: () => {
+                AudioEngine.playTone(800, 'sine', 0.1, 0.05);
+                setTimeout(() => AudioEngine.playTone(1200, 'sine', 0.2, 0.05), 100);
+            },
+            playWin: () => {
+                const now = AudioEngine.ctx.currentTime;
+                [0, 0.1, 0.2, 0.4].forEach((t, i) => {
+                    const freqs = [523.25, 659.25, 783.99, 1046.50]; // C Major arpeggio
+                    setTimeout(() => AudioEngine.playTone(freqs[i], 'triangle', 0.2, 0.1), t*1000);
+                });
+            },
+            playFail: () => {
+                AudioEngine.playTone(300, 'sawtooth', 0.2, 0.1);
+                setTimeout(() => AudioEngine.playTone(200, 'sawtooth', 0.4, 0.1), 150);
+            }
+        };
+
+        // --- CONSTANTS ---
+        const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#f97316'];
+        const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'pentagon'];
+        
+        // --- STATE ---
+        const State = {
+            level: 1,
+            difficulty: 'EASY', // Default to EASY for the user's request
+            gridSize: 3,
+            creatures: [],
+            rule: null,
+            intruder: null,
+            selection: null,
+            isLocked: false,
+            hintsUsed: 0
+        };
+
+        // --- MASCOT LOGIC ---
+        const Mascot = {
+            bubble: document.getElementById('mascot-bubble'),
+            body: document.querySelector('.mascot-body'),
+            timer: null,
+            
+            speak: function(text, duration = 4000) {
+                this.bubble.innerText = text;
+                this.bubble.style.display = 'block';
+                // Animazione ingresso
+                gsap.to(this.bubble, { opacity: 1, y: 0, duration: 0.3, ease: 'back.out' });
+                
+                if(this.timer) clearTimeout(this.timer);
+                this.timer = setTimeout(() => {
+                    gsap.to(this.bubble, { opacity: 0, y: 10, duration: 0.3, onComplete: () => {
+                        this.bubble.style.display = 'none';
+                    }});
+                }, duration);
+            },
+            
+            celebrate: function() {
+                gsap.to(this.body, { y: -20, duration: 0.2, yoyo: true, repeat: 3 });
+            },
+
+            giveHint: function() {
+                if(State.isLocked) return;
+                AudioEngine.playHint();
+                State.hintsUsed++;
+
+                if(State.hintsUsed === 1) {
+                    let hintText = "";
+                    if (State.difficulty === 'EASY') {
+                         hintText = "È facilissimo! Cerca l'unico che è DIVERSO da tutti gli altri in OGNI momento.";
+                    } else {
+                        switch(State.rule.type) {
+                            case 'COLOR_CYCLE': hintText = "Pssst! Guarda bene i colori!"; break;
+                            case 'SHAPE_CYCLE': hintText = "Ehi! Guarda come cambiano le forme!"; break;
+                            case 'ROTATION_CLOCKWISE': hintText = "Tutto gira... gira in tondo!"; break;
+                            case 'SIZE_PULSE': hintText = "Diventa grande... diventa piccolo..."; break;
+                        }
+                    }
+                    this.speak(hintText);
+                } else if(State.hintsUsed >= 2) {
+                    this.speak("Ti tolgo un po' di confusione!");
+                    const wrongIndices = [];
+                    State.creatures.forEach(c => {
+                        if(c.id !== State.intruder.index) wrongIndices.push(c.id);
+                    });
+                    
+                    const toDim = wrongIndices.sort(() => 0.5 - Math.random()).slice(0, Math.floor(wrongIndices.length / 2));
+                    
+                    toDim.forEach(idx => {
+                        document.querySelectorAll(`.creature-cell[data-index="${idx}"]`).forEach(el => {
+                            el.classList.add('dimmed');
+                        });
+                    });
+                }
+            }
+        };
+
+        // --- GAME GENERATOR ---
+        const LevelGenerator = {
+            generate: function(level, difficulty) {
+                const totalColors = COLORS.length;
+                const totalShapes = SHAPES.length;
+
+                // Impostazioni Difficoltà
+                if(difficulty === 'EASY') {
+                    State.gridSize = 2; // 4 creature
+                    // Regola Fissa: Trova l'unico che è diverso, non c'è ciclo temporale.
+                    
+                    const correctColor = COLORS[Math.floor(Math.random() * totalColors)];
+                    const correctShape = SHAPES[Math.floor(Math.random() * totalShapes)];
+
+                    // L'intruso deve avere un colore/forma diverso dal gruppo
+                    const intruderIndex = Math.floor(Math.random() * 4);
+                    let intruderColor, intruderShape;
+                    
+                    // Sceglie una proprietà diversa per l'intruso
+                    if (Math.random() < 0.5) { 
+                        // Intruso per Colore
+                        intruderShape = correctShape;
+                        intruderColor = COLORS.filter(c => c !== correctColor)[Math.floor(Math.random() * (totalColors - 1))];
+                        State.rule = { type: 'STATIC_COLOR', desc: "stesso colore" };
+                    } else {
+                        // Intruso per Forma
+                        intruderColor = correctColor;
+                        intruderShape = SHAPES.filter(s => s !== correctShape)[Math.floor(Math.random() * (totalShapes - 1))];
+                        State.rule = { type: 'STATIC_SHAPE', desc: "stessa forma" };
+                    }
+
+                    State.intruder = { index: intruderIndex, violation: 'STATIC_DIFFERENCE', desc: `ha ${State.rule.type === 'STATIC_COLOR' ? 'un colore' : 'una forma'} diversa` };
+                    
+                    State.creatures = [];
+                    for(let i=0; i<4; i++) {
+                        State.creatures.push({
+                            id: i,
+                            // Se è l'intruso usa le proprietà diverse, altrimenti usa le proprietà corrette
+                            baseColor: i === intruderIndex ? intruderColor : correctColor,
+                            baseShape: i === intruderIndex ? intruderShape : correctShape,
+                            baseRotation: 0,
+                            baseScale: 1
+                        });
+                    }
+                    return; // Termina la generazione EASY qui
+
+                } else if (difficulty === 'MEDIUM') {
+                    State.gridSize = 3; // 9 creature
+                } else {
+                    State.gridSize = level > 3 ? 4 : 3; // Hard mode
+                }
+
+                // --- GENERAZIONE NORMALE (MEDIO/DIFFICILE) ---
+                const totalCells = State.gridSize * State.gridSize;
+                
+                // Filtro Regole
+                let rules = [];
+                if(difficulty === 'MEDIUM') rules = ['COLOR_CYCLE', 'SHAPE_CYCLE', 'SIZE_PULSE'];
+                else rules = ['COLOR_CYCLE', 'SHAPE_CYCLE', 'ROTATION_CLOCKWISE', 'SIZE_PULSE'];
+                
+                const ruleType = rules[Math.floor(Math.random() * rules.length)];
+                
+                State.rule = { type: ruleType, desc: '' };
+                switch(ruleType) {
+                    case 'COLOR_CYCLE': State.rule.desc = "cambiano colore"; break;
+                    case 'SHAPE_CYCLE': State.rule.desc = "cambiano forma"; break;
+                    case 'ROTATION_CLOCKWISE': State.rule.desc = "ruotano"; break;
+                    case 'SIZE_PULSE': State.rule.desc = "pulsano"; break;
+                }
+
+                // Intruso
+                const intruderIndex = Math.floor(Math.random() * totalCells);
+                
+                let violations = ['FREEZE', 'REVERSE', 'SKIP_STEP', 'RANDOM'];
+                const violationType = violations[Math.floor(Math.random() * violations.length)];
+
+                State.intruder = { index: intruderIndex, violation: violationType, desc: '' };
+                switch(violationType) {
+                    case 'FREEZE': State.intruder.desc = "si è addormentato (bloccato)"; break;
+                    case 'REVERSE': State.intruder.desc = "va al contrario"; break;
+                    case 'SKIP_STEP': State.intruder.desc = "va troppo veloce"; break;
+                    case 'RANDOM': State.intruder.desc = "fa cose a caso"; break;
+                }
+
+                State.creatures = [];
+                for(let i=0; i<totalCells; i++) {
+                    State.creatures.push({
+                        id: i,
+                        baseColor: COLORS[Math.floor(Math.random() * totalColors)],
+                        baseShape: SHAPES[Math.floor(Math.random() * totalShapes)],
+                        baseRotation: difficulty === 'HARD' ? Math.floor(Math.random()*4) * 90 : 0, 
+                        baseScale: 1
+                    });
+                }
+            },
+            
+            // Funzione usata solo per EASY
+            getStaticCreatureState: function(cIndex) {
+                 const c = State.creatures[cIndex];
+                 return {
+                    color: c.baseColor,
+                    shape: c.baseShape,
+                    rotation: 0,
+                    scale: 1
+                 };
+            },
+
+            // Funzione usata per MEDIUM/HARD
+            getCyclicCreatureState: function(cIndex, t) {
+                const c = State.creatures[cIndex];
+                const isIntruso = (cIndex === State.intruder.index);
+                
+                let step = t;
+                if (isIntruso) {
+                    const v = State.intruder.violation;
+                    if (v === 'FREEZE') step = 0;
+                    else if (v === 'REVERSE') step = -t;
+                    else if (v === 'SKIP_STEP') step = t * 2;
+                    else if (v === 'RANDOM') step = (t * 1337) % 5;
+                }
+
+                const getStep = (arrLen, s) => (s % arrLen + arrLen) % arrLen;
+
+                let state = {
+                    color: c.baseColor,
+                    shape: c.baseShape,
+                    rotation: c.baseRotation,
+                    scale: 1
+                };
+
+                switch(State.rule.type) {
+                    case 'COLOR_CYCLE': 
+                        state.color = COLORS[getStep(COLORS.length, COLORS.indexOf(c.baseColor) + step)]; 
+                        break;
+                    case 'SHAPE_CYCLE': 
+                        state.shape = SHAPES[getStep(SHAPES.length, SHAPES.indexOf(c.baseShape) + step)]; 
+                        break;
+                    case 'ROTATION_CLOCKWISE': 
+                        state.rotation = c.baseRotation + (step * 90); 
+                        break;
+                    case 'SIZE_PULSE': 
+                        const cycle = [1, 0.6, 1, 0.6];
+                        state.scale = cycle[getStep(4, step)];
+                        break;
+                }
+                return state;
+            }
+        };
+
+        // --- RENDERER ---
+        const Renderer = {
+            container: document.getElementById('timeline-container'),
+            
+            drawLevel: function() {
+                this.container.innerHTML = '';
+                
+                let totalTimeSteps = State.difficulty === 'EASY' ? 4 : 4; // Mostriamo sempre 4 step, anche se in EASY non cambiano
+                
+                for(let t=0; t<totalTimeSteps; t++) {
+                    const gridCard = document.createElement('div');
+                    gridCard.className = 'flex flex-col items-center w-full';
+                    
+                    const label = document.createElement('div');
+                    label.className = 'text-xs font-bold text-sky-700/50 mb-2 uppercase tracking-widest bg-white/50 px-3 py-1 rounded-full';
+                    label.innerText = `Momento ${t+1}`;
+                    gridCard.appendChild(label);
+
+                    const grid = document.createElement('div');
+                    grid.className = 'time-grid w-full';
+                    grid.style.gridTemplateColumns = `repeat(${State.gridSize}, 1fr)`;
+
+                    for(let i=0; i < State.gridSize * State.gridSize; i++) {
+                        // Determinazione dello stato in base alla difficoltà
+                        const props = State.difficulty === 'EASY' 
+                            ? LevelGenerator.getStaticCreatureState(i)
+                            : LevelGenerator.getCyclicCreatureState(i, t);
+                        
+                        const cell = document.createElement('div');
+                        cell.className = 'creature-cell';
+                        cell.dataset.index = i;
+                        cell.onclick = (e) => { e.preventDefault(); Game.selectCreature(i); };
+
+                        const creature = document.createElement('div');
+                        creature.className = `creature-content shape-${props.shape}`;
+                        creature.style.backgroundColor = props.color;
+                        // In modalità facile, la rotazione è 0 e lo scale è 1, quindi il transform non fa nulla
+                        creature.style.transform = `rotate(${props.rotation}deg) scale(${props.scale})`;
+                        
+                        if(props.shape !== 'triangle') {
+                             creature.innerHTML = `<div class="eyes"><div class="eye"></div><div class="eye"></div></div>`;
+                        } else {
+                             creature.innerHTML = `<div class="eyes" style="margin-top:10px"><div class="eye"></div><div class="eye"></div></div>`;
+                        }
+
+                        cell.appendChild(creature);
+                        grid.appendChild(cell);
+                    }
+                    gridCard.appendChild(grid);
+                    this.container.appendChild(gridCard);
+                }
+
+                gsap.from(".time-grid", {
+                    y: 30, opacity: 0, duration: 0.6, stagger: 0.1, ease: "back.out(1.2)"
+                });
+            },
+
+            highlightSelection: function(index) {
+                document.querySelectorAll('.creature-cell').forEach(el => el.classList.remove('selected'));
+                if(index === null) return;
+                
+                document.querySelectorAll(`.creature-cell[data-index="${index}"]`).forEach(el => {
+                    el.classList.add('selected');
+                });
+
+                const btn = document.getElementById('btn-confirm');
+                btn.classList.remove('scale-0');
+                btn.classList.add('scale-100');
+            }
+        };
+
+        // --- GAME LOGIC ---
+        const Game = {
+            init: function() {
+                LevelGenerator.generate(State.level, State.difficulty);
+                Renderer.drawLevel();
+                
+                document.getElementById('level-counter').innerText = State.level;
+                document.getElementById('btn-confirm').classList.remove('scale-100');
+                document.getElementById('btn-confirm').classList.add('scale-0');
+                
+                State.selection = null;
+                State.isLocked = false;
+                State.hintsUsed = 0;
+                
+                if(State.level === 1) setTimeout(() => Mascot.speak("Benvenuto! Tocca l'intruso per vincere!"), 1000);
+            },
+
+            setDifficulty: function(diff) {
+                State.difficulty = diff;
+                State.level = 1;
+                
+                ['easy', 'medium', 'hard'].forEach(d => {
+                    const btn = document.getElementById(`btn-${d}`);
+                    const isSelected = d.toUpperCase() === diff;
+                    btn.className = isSelected 
+                        ? "flex-1 py-1.5 text-sm rounded-lg font-bold transition-all bg-white text-sky-600 shadow-sm transform scale-105"
+                        : "flex-1 py-1.5 text-sm rounded-lg font-bold transition-all text-slate-400 hover:text-slate-600";
+                });
+                
+                this.init();
+            },
+
+            resetGame: function() {
+                State.level = 1;
+                this.init();
+            },
+
+            nextLevel: function() {
+                this.closeModal();
+                State.level++;
+                this.init();
+            },
+
+            selectCreature: function(index) {
+                if(State.isLocked) return;
+                AudioEngine.playPop();
+                State.selection = index;
+                Renderer.highlightSelection(index);
+            },
+
+            checkSolution: function() {
+                if(State.selection === null || State.isLocked) return;
+                State.isLocked = true;
+
+                const isCorrect = (State.selection === State.intruder.index);
+                
+                if (isCorrect) {
+                    AudioEngine.playWin();
+                    Mascot.celebrate();
+                    Mascot.speak("Evvai! Sei un grande!");
+                    confetti({ particleCount: 150, spread: 70, origin: { y: 0.7 }, colors: COLORS, ticks: 200 });
+                    setTimeout(() => this.showModal(true), 800);
+                } else {
+                    AudioEngine.playFail();
+                    Mascot.speak("Ops! Riprova, ce la puoi fare!");
+                    const wrongCells = document.querySelectorAll(`.creature-cell[data-index="${State.selection}"]`);
+                    gsap.to(wrongCells, { x: [-5, 5, -5, 5, 0], duration: 0.4, ease: "power1.inOut" });
+                    setTimeout(() => this.showModal(false), 1000);
+                }
+            },
+
+            showModal: function(isWin) {
+                const modal = document.getElementById('explanation-modal');
+                const content = document.getElementById('modal-content');
+                const icon = document.getElementById('modal-icon');
+                const title = document.getElementById('modal-title');
+                const body = document.getElementById('modal-body');
+
+                modal.classList.remove('hidden');
+                requestAnimationFrame(() => {
+                    content.classList.remove('scale-90', 'opacity-0');
+                    content.classList.add('scale-100', 'opacity-100');
+                });
+
+                if(isWin) {
+                    icon.className = "w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 shadow-sm relative z-10 border-4 border-white bg-green-100 text-green-600";
+                    icon.innerHTML = "🏆";
+                    title.innerText = "Fantastico!";
+                    title.className = "text-3xl font-bold text-center mb-2 text-green-600";
+                    
+                    let bodyText = '';
+                    if (State.difficulty === 'EASY') {
+                        // Spiegazione semplificata per EASY
+                        bodyText = `
+                            <p class="mb-2 text-lg">Hai trovato l'intruso!</p>
+                            <div class="bg-white p-3 rounded-xl border border-slate-100 shadow-sm">
+                                <p class="font-bold text-slate-600">Tutte le altre creature avevano ${State.rule.desc}.</p>
+                                <p class="font-bold text-red-500">L'intruso era l'unico a non averla!</p>
+                            </div>
+                        `;
+                    } else {
+                        // Spiegazione completa per Medio/Difficile
+                        bodyText = `
+                            <p class="mb-2 text-lg">Hai trovato l'intruso!</p>
+                            <div class="bg-white p-3 rounded-xl border border-slate-100 shadow-sm">
+                                <p class="text-xs text-slate-400 uppercase font-bold">La regola era</p>
+                                <p class="font-bold text-slate-600">Creature che ${State.rule.desc}</p>
+                                <div class="h-px bg-slate-100 my-2"></div>
+                                <p class="text-xs text-slate-400 uppercase font-bold">L'intruso</p>
+                                <p class="font-bold text-red-500">Invece ${State.intruder.desc}</p>
+                            </div>
+                        `;
+                    }
+                    body.innerHTML = bodyText;
+                } else {
+                    icon.className = "w-20 h-20 rounded-full mx-auto flex items-center justify-center text-4xl mb-4 shadow-sm relative z-10 border-4 border-white bg-red-100 text-red-500";
+                    icon.innerHTML = "🤔";
+                    title.innerText = "Quasi...";
+                    title.className = "text-3xl font-bold text-center mb-2 text-red-500";
+                    body.innerHTML = `
+                        <p class="mb-4">Quella creatura seguiva la regola giusta.</p>
+                        <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-100 text-yellow-800">
+                            <strong>Consiglio:</strong> Clicca su Lumino (il coso giallo in basso) se vuoi un aiutino nel prossimo livello!
+                        </div>
+                    `;
+                }
+            },
+
+            closeModal: function() {
+                const modal = document.getElementById('explanation-modal');
+                const content = document.getElementById('modal-content');
+                content.classList.add('scale-90', 'opacity-0');
+                content.classList.remove('scale-100', 'opacity-100');
+                setTimeout(() => modal.classList.add('hidden'), 200);
+            }
+        };
+
+        window.addEventListener('load', () => Game.init());
+    </script>
+</body>
+</html>
